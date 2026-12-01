@@ -826,7 +826,8 @@ export default function App() {
           return {
             ...profileDetails,
             ...parsed,
-            historyImage: parsed.historyImage || (profileDetails as any).historyImage || '/assets/aistudio/SK_Pengesahan_Cabang_Klaten_Utara_93daf655.jpeg'
+            historyImage: parsed.historyImage || (profileDetails as any).historyImage || '/assets/aistudio/SK_Pengesahan_Cabang_Klaten_Utara_93daf655.jpeg',
+            daycareImage: parsed.daycareImage || (profileDetails as any).daycareImage || '/assets/aistudio/IMG_2592_a4772b5c.jpeg'
           };
         } catch (e) {}
       }
@@ -834,9 +835,11 @@ export default function App() {
     return profileDetails;
   });
   const [isEditingProfile, setIsEditingProfile] = useState(false);
-  const [profileForm, setProfileForm] = useState<any>({ history: '', historyImage: '', vision: '', mission: [], achievements: [] });
+  const [profileForm, setProfileForm] = useState<any>({ history: '', historyImage: '', daycareImage: '', vision: '', mission: [], achievements: [] });
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [previewImageTitle, setPreviewImageTitle] = useState<string>('');
+  const [previewImageSubtitle, setPreviewImageSubtitle] = useState<string>('');
+  const [previewImageDownloadName, setPreviewImageDownloadName] = useState<string>('');
   const [subBranchesState, setSubBranchesState] = useState<any[]>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('pca_sub_branches');
@@ -952,7 +955,8 @@ export default function App() {
       const mergedProfile = {
         ...profileDetails,
         ...data.profile,
-        historyImage: data.profile.historyImage || (profileDetails as any).historyImage || '/assets/aistudio/SK_Pengesahan_Cabang_Klaten_Utara_93daf655.jpeg'
+        historyImage: data.profile.historyImage || (profileDetails as any).historyImage || '/assets/aistudio/SK_Pengesahan_Cabang_Klaten_Utara_93daf655.jpeg',
+        daycareImage: data.profile.daycareImage || (profileDetails as any).daycareImage || '/assets/aistudio/IMG_2592_a4772b5c.jpeg'
       };
       setProfileDetailsState(mergedProfile);
       localStorage.setItem('pca_profile_details', JSON.stringify(mergedProfile));
@@ -1135,6 +1139,7 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
     const p = profileRows[0];
     const history = p.history || p.History || p.sejarah || p.Sejarah || "";
     const historyImage = p.historyImage || p.history_image || p.foto_sk || p.gambar_sk || p.foto || p.image || '/assets/aistudio/SK_Pengesahan_Cabang_Klaten_Utara_93daf655.jpeg';
+    const daycareImage = p.daycareImage || p.daycare_image || p.foto_sk_daycare || p.gambar_daycare || '/assets/aistudio/IMG_2592_a4772b5c.jpeg';
     const vision = p.vision || p.Vision || p.visi || p.Visi || "";
     const rawMission = p.mission || p.Mission || p.misi || p.Misi || "";
     const rawAch = p.achievements || p.Achievements || p.prestasi || p.Prestasi || p['amal usaha'] || "";
@@ -1142,6 +1147,7 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
     resultData.profile = {
       history,
       historyImage,
+      daycareImage,
       vision,
       mission: parseJsonOrStringList(rawMission),
       achievements: parseJsonOrStringList(rawAch)
@@ -1915,6 +1921,7 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
                         setProfileForm({ 
                           history: profileDetailsState.history || '', 
                           historyImage: profileDetailsState.historyImage || (profileDetails as any).historyImage || '/assets/aistudio/SK_Pengesahan_Cabang_Klaten_Utara_93daf655.jpeg',
+                          daycareImage: profileDetailsState.daycareImage || (profileDetails as any).daycareImage || '/assets/aistudio/IMG_2592_a4772b5c.jpeg',
                           vision: profileDetailsState.vision || '', 
                           mission: [...(profileDetailsState.mission || [])], 
                           achievements: [...(profileDetailsState.achievements || [])] 
@@ -1956,6 +1963,17 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
                       value={profileForm.historyImage || ''}
                       onChange={(e) => setProfileForm({...profileForm, historyImage: e.target.value})}
                       placeholder="/assets/aistudio/SK_Pengesahan_Cabang_Klaten_Utara_93daf655.jpeg"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-medium text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">FOTO DOKUMEN SK PENDIRIAN DAYCARE LANSIA (URL / PATH)</label>
+                    <input 
+                      type="text"
+                      value={profileForm.daycareImage || ''}
+                      onChange={(e) => setProfileForm({...profileForm, daycareImage: e.target.value})}
+                      placeholder="/assets/aistudio/IMG_2592_a4772b5c.jpeg"
                       className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-medium text-xs"
                     />
                   </div>
@@ -2139,6 +2157,8 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
                                 playSoftClick();
                                 setPreviewImage(imageSrc);
                                 setPreviewImageTitle("Surat Keputusan Pengesahan Organisasi Pimpinan Pusat 'Aisyiyah Cabang Klaten Utara");
+                                setPreviewImageSubtitle("Nomor: 1762 / PPA / A / IX / 1997 • Penetapan Cabang Klaten Utara");
+                                setPreviewImageDownloadName("SK_Pengesahan_Cabang_Klaten_Utara.jpeg");
                               }}
                               className="group relative cursor-pointer overflow-hidden rounded-2xl border-2 border-amber-500/20 dark:border-amber-400/30 bg-gradient-to-b from-white to-amber-50/20 dark:from-slate-900 dark:to-slate-950 shadow-lg hover:shadow-2xl transition-all duration-300 w-full max-w-sm sm:max-w-md md:max-w-lg"
                             >
@@ -2188,6 +2208,60 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
                       );
                     })()}
                   </div>
+
+                  {/* DOKUMEN SK PENETAPAN PENDIRIAN DAYCARE LANSIA */}
+                  {(() => {
+                    const daycareSrc = profileDetailsState.daycareImage || '/assets/aistudio/IMG_2592_a4772b5c.jpeg';
+                    return (
+                      <div className="my-5 flex flex-col items-center justify-center">
+                        <div 
+                          onClick={() => {
+                            playSoftClick();
+                            setPreviewImage(daycareSrc);
+                            setPreviewImageTitle("Surat Keputusan Penetapan Pendirian Daycare Lansia PCA Klaten Utara");
+                            setPreviewImageSubtitle("Nomor: 02/SK-PDA/A/VII/2026 • Pimpinan Daerah 'Aisyiyah Kabupaten Klaten");
+                            setPreviewImageDownloadName("SK_Pendirian_Daycare_Lansia_PCA_Klaten_Utara.jpeg");
+                          }}
+                          className="group relative cursor-pointer overflow-hidden rounded-2xl border-2 border-emerald-500/20 dark:border-teal-400/30 bg-gradient-to-b from-white to-emerald-50/20 dark:from-slate-900 dark:to-slate-950 shadow-lg hover:shadow-2xl transition-all duration-300 w-full max-w-sm sm:max-w-md md:max-w-lg"
+                        >
+                          {/* HEADER BADGE */}
+                          <div className="p-3 bg-emerald-500/10 dark:bg-teal-500/15 border-b border-emerald-500/20 dark:border-teal-500/25 flex items-center justify-between text-xs font-semibold text-slate-800 dark:text-slate-200">
+                            <span className="flex items-center gap-1.5 truncate">
+                              <BookOpen className="w-3.5 h-3.5 text-green dark:text-teal-400 shrink-0" />
+                              <span className="truncate">SK Pendirian Daycare Lansia</span>
+                            </span>
+                            <span className="flex items-center gap-1 text-[11px] text-green dark:text-teal-400 font-bold group-hover:underline shrink-0 ml-2">
+                              <ZoomIn className="w-3.5 h-3.5" />
+                              <span>Perbesar / Baca Jelas</span>
+                            </span>
+                          </div>
+
+                          {/* IMAGE CONTAINER (CENTERED & PROPORTIONAL) */}
+                          <div className="p-3 sm:p-5 flex justify-center items-center bg-slate-100/60 dark:bg-slate-950/60">
+                            <img 
+                              src={daycareSrc} 
+                              alt="Surat Keputusan Nomor 02/SK-PDA/A/VII/2026 tentang Penetapan Pendirian Daycare Lansia Pimpinan Cabang Aisyiyah Klaten Utara" 
+                              className="w-full h-auto max-h-[460px] sm:max-h-[540px] object-contain rounded-xl shadow-md border border-slate-200/60 dark:border-slate-800 group-hover:scale-[1.015] transition-all duration-300"
+                              loading="lazy"
+                            />
+                          </div>
+
+                          {/* CAPTION & DESCRIPTION */}
+                          <div className="p-3.5 text-center bg-white/90 dark:bg-slate-900/90 border-t border-slate-100 dark:border-slate-800">
+                            <p className="font-bold text-slate-800 dark:text-slate-100 text-xs sm:text-sm">
+                              Surat Keputusan Penetapan Pendirian Daycare Lansia
+                            </p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                              Nomor: <span className="font-semibold text-slate-700 dark:text-slate-300">02 / SK-PDA / A / VII / 2026</span> &bull; Pimpinan Daerah 'Aisyiyah Kabupaten Klaten
+                            </p>
+                            <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">
+                              Penetapan Pendirian Daycare Lansia PCA Klaten Utara (31 Juli 2026 M / 17 Shaffar 1448 H)
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   {/* VISION & MISSION SECTION */}
                   <div className="p-5 rounded-2xl bg-gradient-to-tr from-gold/5 to-turquoise/5 dark:from-amber-500/5 dark:to-teal-500/5 border border-white/30 dark:border-slate-800/20">
@@ -3267,14 +3341,14 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
                   <span>{previewImageTitle || "Dokumen Surat Keputusan Pengesahan Organisasi"}</span>
                 </h3>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Nomor: 1762 / PPA / A / IX / 1997 &bull; Penetapan Cabang Klaten Utara
+                  {previewImageSubtitle || "Nomor: 1762 / PPA / A / IX / 1997 • Penetapan Cabang Klaten Utara"}
                 </p>
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
                 <a 
                   href={previewImage} 
-                  download="SK_Pengesahan_Cabang_Klaten_Utara.jpeg"
+                  download={previewImageDownloadName || "SK_Pengesahan_Cabang_Klaten_Utara.jpeg"}
                   className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-colors"
                   title="Unduh Berkas Gambar Asli"
                 >
