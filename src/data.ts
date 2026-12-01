@@ -1,3 +1,9 @@
+export interface MenuImageItem {
+  url: string;
+  caption?: string;
+  posY?: number;
+}
+
 export interface ShortLink {
   id: string;
   title: string;
@@ -12,17 +18,26 @@ export interface ShortLink {
   modalId?: 'profile' | 'board' | 'address';
   description?: string;
   clicks?: number;
+  image?: string;
+  images?: MenuImageItem[];
 }
 
 export interface BoardMember {
   name: string;
   role: string;
+  period?: string;
+  dept?: string;
+  photo?: string;
+  photoPosY?: number;
+  bio?: string;
 }
 
 export interface SubBranch {
   name: string;
   location: string;
   established?: string;
+  image?: string;
+  imagePosY?: number;
 }
 
 export const officeDetails = {
@@ -32,12 +47,16 @@ export const officeDetails = {
   wazeUrl: "https://waze.com/ul?q=Gedung+Dakwah+Muhammadiyah+Klaten+Utara",
   phone: "6285742345590",
   email: "pca.klatenutara@gmail.com",
+  images: [] as MenuImageItem[],
 };
 
 export const profileDetails = {
   history: "Pimpinan Cabang 'Aisyiyah (PCA) Klaten Utara merupakan pilar gerakan dakwah perempuan Islam berkemajuan di bawah naungan Pimpinan Daerah 'Aisyiyah Kabupaten Klaten. Berdiri sejak puluhan tahun lalu, PCA Klaten Utara aktif dalam menyelenggarakan berbagai amal usaha di bidang keagamaan, pendidikan anak usia dini (TK ABA), pelayanan kesehatan sosial, pemberdayaan ekonomi perempuan, dan pembinaan moral umat.",
   historyImage: "/assets/aistudio/SK_Pengesahan_Cabang_Klaten_Utara_93daf655.jpeg",
+  historyImagePosY: 50,
   daycareImage: "/assets/aistudio/IMG_2592_a4772b5c.jpeg",
+  daycareImagePosY: 50,
+  images: [] as MenuImageItem[],
   vision: "Mewujudkan kehidupan perempuan Islam berkemajuan yang cerdas, mandiri, sehat, dan berakhlak mulia di wilayah Klaten Utara serta berkontribusi nyata bagi umat dan bangsa.",
   mission: [
     "Menyelenggarakan dakwah Islamiyah yang mencerahkan secara inklusif and berkelanjutan.",

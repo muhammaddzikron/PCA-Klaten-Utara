@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
-  linksData, boardMembers, subBranches, officeDetails, profileDetails, ShortLink 
+  linksData, boardMembers, subBranches, officeDetails, profileDetails, ShortLink, MenuImageItem 
 } from './data';
 import { 
   Search, Sun, Moon, Share2, ExternalLink, Copy, Check, MapPin, 
@@ -8,7 +8,8 @@ import {
   Facebook, Instagram, Youtube, MessageCircle, BarChart3, RotateCcw, 
   Award, CheckCircle2, Star, Sparkles, Navigation, Link2, BookOpen,
   Database, RefreshCw, LogIn, LogOut, Lock, Edit3, Trash2, Plus,
-  Maximize2, Download, ZoomIn
+  Maximize2, Download, ZoomIn, ArrowUp, ArrowDown, GripVertical,
+  Image as ImageIcon, Upload
 } from 'lucide-react';
 
 // Synthesize a premium soft tactile audio click in the browser
@@ -110,6 +111,9 @@ function doGet(e) {
     var p = profileRows[0];
     profileData = {
       history: p.history || "",
+      historyImage: p.historyImage || "",
+      daycareImage: p.daycareImage || "",
+      images: parseJsonOrString(p.images),
       vision: p.vision || "",
       mission: parseJsonOrString(p.mission),
       achievements: parseJsonOrString(p.achievements)
@@ -242,6 +246,31 @@ function doPost(e) {
     }
   }
   
+  // 3B. ADMIN REORDER LINKS
+  if (action === "save_links_order" && Array.isArray(postData.links)) {
+    var headers = sheet.getDataRange().getValues()[0];
+    if (headers && headers.length > 0) {
+      sheet.clear();
+      sheet.appendRow(headers);
+      var rowsToSave = [];
+      for (var i = 0; i < postData.links.length; i++) {
+        var lObj = postData.links[i];
+        var rowVals = [];
+        for (var j = 0; j < headers.length; j++) {
+          var k = headers[j].toString().trim();
+          var v = lObj[k] !== undefined ? lObj[k] : "";
+          if (k === "images") v = Array.isArray(v) ? JSON.stringify(v) : (v || "[]");
+          if (k === "clicks") v = parseInt(v || 0);
+          rowVals.push(v);
+        }
+        rowsToSave.push(rowVals);
+      }
+      if (rowsToSave.length > 0) {
+        sheet.getRange(2, 1, rowsToSave.length, headers.length).setValues(rowsToSave);
+      }
+    }
+  }
+
   // 4. ADMIN DELETE LINK DIRECT FROM SPREADSHEET
   if (action === "delete_link" && linkId) {
     var data = sheet.getDataRange().getValues();
@@ -263,11 +292,12 @@ function doPost(e) {
   if (action === "save_profile" && postData.profile) {
     var profileSheet = findSheet(ss, ["Profile", "Profil"]) || createProfileSheet(ss);
     profileSheet.clear();
-    profileSheet.appendRow(["history", "vision", "mission", "achievements"]);
+    profileSheet.appendRow(["history", "vision", "mission", "achievements", "historyImage", "daycareImage", "images"]);
     var prof = postData.profile;
     var missionStr = Array.isArray(prof.mission) ? JSON.stringify(prof.mission) : (prof.mission || "[]");
     var achStr = Array.isArray(prof.achievements) ? JSON.stringify(prof.achievements) : (prof.achievements || "[]");
-    profileSheet.appendRow([prof.history || "", prof.vision || "", missionStr, achStr]);
+    var imgStr = Array.isArray(prof.images) ? JSON.stringify(prof.images) : (prof.images || "[]");
+    profileSheet.appendRow([prof.history || "", prof.vision || "", missionStr, achStr, prof.historyImage || "", prof.daycareImage || "", imgStr]);
     
     var configUpdate = {};
     if (postData.profileMenuTitle !== undefined) configUpdate.profileMenuTitle = postData.profileMenuTitle;
@@ -301,6 +331,7 @@ function doPost(e) {
     if (postData.boardQuote !== undefined) configUpdate.boardQuote = postData.boardQuote;
     if (postData.boardMenuTitle !== undefined) configUpdate.boardMenuTitle = postData.boardMenuTitle;
     if (postData.boardMenuSubtitle !== undefined) configUpdate.boardMenuSubtitle = postData.boardMenuSubtitle;
+    if (postData.boardImages !== undefined) configUpdate.boardImages = Array.isArray(postData.boardImages) ? JSON.stringify(postData.boardImages) : postData.boardImages;
     if (Object.keys(configUpdate).length > 0) {
       updateBoardConfig(ss, configUpdate);
     }
@@ -314,9 +345,10 @@ function doPost(e) {
   if (action === "save_office" && postData.office) {
     var officeSheet = findSheet(ss, ["Office", "Kantor", "Alamat"]) || createOfficeSheet(ss);
     officeSheet.clear();
-    officeSheet.appendRow(["name", "address", "googleMapsUrl", "wazeUrl", "phone", "email"]);
+    officeSheet.appendRow(["name", "address", "googleMapsUrl", "wazeUrl", "phone", "email", "images"]);
     var o = postData.office;
-    officeSheet.appendRow([o.name || "", o.address || "", o.googleMapsUrl || "", o.wazeUrl || "", o.phone || "", o.email || ""]);
+    var officeImgStr = Array.isArray(o.images) ? JSON.stringify(o.images) : (o.images || "[]");
+    officeSheet.appendRow([o.name || "", o.address || "", o.googleMapsUrl || "", o.wazeUrl || "", o.phone || "", o.email || "", officeImgStr]);
     
     var configUpdate = {};
     if (postData.addressMenuTitle !== undefined) configUpdate.addressMenuTitle = postData.addressMenuTitle;
@@ -334,15 +366,15 @@ function doPost(e) {
   if (action === "save_sub_branches" && postData.sub_branches) {
     var subSheet = findSheet(ss, ["SubBranches", "Ranting", "PRA", "Pimpinan Ranting"]) || createSubBranchesSheet(ss);
     subSheet.clear();
-    subSheet.appendRow(["name", "location"]);
+    subSheet.appendRow(["name", "location", "image"]);
     var subArr = postData.sub_branches;
     if (Array.isArray(subArr) && subArr.length > 0) {
       var rowsToAppend = [];
       for (var i = 0; i < subArr.length; i++) {
         var s = subArr[i];
-        rowsToAppend.push([s.name || "", s.location || ""]);
+        rowsToAppend.push([s.name || "", s.location || "", s.image || ""]);
       }
-      subSheet.getRange(2, 1, rowsToAppend.length, 2).setValues(rowsToAppend);
+      subSheet.getRange(2, 1, rowsToAppend.length, 3).setValues(rowsToAppend);
     }
     
     if (logSheet) {
@@ -365,7 +397,7 @@ function updateBoardConfig(ss, keyValues) {
   }
   
   boardConfigSheet.clear();
-  var configHeaders = ["boardIntro", "boardQuote", "profileMenuTitle", "profileMenuSubtitle", "boardMenuTitle", "boardMenuSubtitle", "addressMenuTitle", "addressMenuSubtitle"];
+  var configHeaders = ["boardIntro", "boardQuote", "profileMenuTitle", "profileMenuSubtitle", "boardMenuTitle", "boardMenuSubtitle", "addressMenuTitle", "addressMenuSubtitle", "boardImages"];
   boardConfigSheet.appendRow(configHeaders);
   boardConfigSheet.appendRow([
     currentConfig.boardIntro || "",
@@ -375,7 +407,8 @@ function updateBoardConfig(ss, keyValues) {
     currentConfig.boardMenuTitle || "",
     currentConfig.boardMenuSubtitle || "",
     currentConfig.addressMenuTitle || "",
-    currentConfig.addressMenuSubtitle || ""
+    currentConfig.addressMenuSubtitle || "",
+    currentConfig.boardImages || "[]"
   ]);
 }
 
@@ -657,6 +690,435 @@ function HijabAvatar({ name }: { name: string }) {
   );
 }
 
+// ========================================================
+// GOOGLE DRIVE & IMAGE URL HELPERS + REUSABLE UI WIDGETS
+// ========================================================
+
+function extractGoogleDriveId(url: string): string | null {
+  if (!url || typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  const patterns = [
+    /drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i,
+    /drive\.google\.com\/open\?.*?id=([a-zA-Z0-9_-]+)/i,
+    /drive\.google\.com\/uc\?.*?id=([a-zA-Z0-9_-]+)/i,
+    /drive\.google\.com\/thumbnail\?.*?id=([a-zA-Z0-9_-]+)/i,
+    /docs\.google\.com\/uc\?.*?id=([a-zA-Z0-9_-]+)/i,
+    /lh3\.googleusercontent\.com\/d\/([a-zA-Z0-9_-]+)/i,
+  ];
+  for (const regex of patterns) {
+    const match = trimmed.match(regex);
+    if (match && match[1]) return match[1];
+  }
+  return null;
+}
+
+function getImageCandidates(url: string): string[] {
+  if (!url || typeof url !== 'string') return [];
+  const trimmed = url.trim();
+  if (!trimmed) return [];
+  const driveId = extractGoogleDriveId(trimmed);
+  if (driveId) {
+    return [
+      `https://lh3.googleusercontent.com/d/${driveId}`,
+      `https://drive.google.com/thumbnail?id=${driveId}&sz=w1600`,
+      `https://drive.google.com/uc?export=view&id=${driveId}`,
+    ];
+  }
+  return [trimmed];
+}
+
+function getPrimaryDisplayImageUrl(url: string): string {
+  const candidates = getImageCandidates(url);
+  return candidates[0] || url;
+}
+
+function parseMenuImages(val: any): MenuImageItem[] {
+  if (!val) return [];
+  let arr: any[] = [];
+  if (Array.isArray(val)) {
+    arr = val;
+  } else if (typeof val === 'string') {
+    const trimmed = val.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) arr = parsed;
+      } catch (e) {}
+    } else {
+      arr = trimmed.split(/\n|;/).map(s => s.trim()).filter(Boolean);
+    }
+  }
+  return arr
+    .map((item: any): MenuImageItem | null => {
+      if (typeof item === 'string') {
+        return { url: item.trim(), caption: '', posY: 50 };
+      }
+      if (item && typeof item === 'object' && item.url) {
+        return {
+          url: String(item.url).trim(),
+          caption: item.caption ? String(item.caption) : '',
+          posY: typeof item.posY === 'number' ? item.posY : 50,
+        };
+      }
+      return null;
+    })
+    .filter((item): item is MenuImageItem => item !== null && item.url.length > 0);
+}
+
+function moveArrayItem<T>(arr: T[], fromIndex: number, toIndex: number): T[] {
+  if (fromIndex < 0 || toIndex < 0 || fromIndex >= arr.length || toIndex >= arr.length || fromIndex === toIndex) {
+    return arr;
+  }
+  const copy = [...arr];
+  const [moved] = copy.splice(fromIndex, 1);
+  copy.splice(toIndex, 0, moved);
+  return copy;
+}
+
+function compressImageFileToDataUrl(file: File, maxDimension = 1200, quality = 0.82): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxDimension || height > maxDimension) {
+          if (width >= height) {
+            height = Math.round((height * maxDimension) / width);
+            width = maxDimension;
+          } else {
+            width = Math.round((width * maxDimension) / height);
+            height = maxDimension;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(String(reader.result));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = () => reject(new Error('Gagal membaca gambar'));
+      img.src = String(reader.result);
+    };
+    reader.onerror = () => reject(new Error('Gagal membaca berkas'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function SmartImage({
+  src,
+  alt,
+  className = '',
+  style,
+  fallback,
+  onClick,
+  loading = 'lazy',
+}: {
+  src: string;
+  alt: string;
+  className?: string;
+  style?: React.CSSProperties;
+  fallback?: React.ReactNode;
+  onClick?: (e: React.MouseEvent<HTMLImageElement>) => void;
+  loading?: 'lazy' | 'eager';
+}) {
+  const candidates = useMemo(() => getImageCandidates(src), [src]);
+  const [idx, setIdx] = useState(0);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setIdx(0);
+    setFailed(false);
+  }, [src]);
+
+  if (!src || candidates.length === 0 || failed) {
+    if (fallback) return <>{fallback}</>;
+    return (
+      <div className={`flex flex-col items-center justify-center p-4 text-center bg-slate-100 dark:bg-slate-900 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-slate-400 text-[11px] ${className}`}>
+        <ImageIcon className="w-5 h-5 mb-1 opacity-60" />
+        <span>Gambar tidak dapat dimuat</span>
+        {extractGoogleDriveId(src) && (
+          <span className="text-[9px] mt-0.5 text-amber-600 dark:text-amber-400">
+            Pastikan link Google Drive disetel &ldquo;Siapa saja yang memiliki link&rdquo;
+          </span>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={candidates[idx]}
+      alt={alt}
+      className={className}
+      style={style}
+      loading={loading}
+      referrerPolicy="no-referrer"
+      onClick={onClick}
+      onError={() => {
+        if (idx + 1 < candidates.length) {
+          setIdx(idx + 1);
+        } else {
+          setFailed(true);
+        }
+      }}
+    />
+  );
+}
+
+function ImageInputControl({
+  value,
+  onChange,
+  posY,
+  onPosYChange,
+  placeholder = 'Tempel URL gambar atau link Google Drive...',
+  label,
+  compact = false,
+}: {
+  value: string;
+  onChange: (val: string) => void;
+  posY?: number;
+  onPosYChange?: (val: number) => void;
+  placeholder?: string;
+  label?: string;
+  compact?: boolean;
+}) {
+  const isDrive = Boolean(extractGoogleDriveId(value));
+  const [isUploading, setIsUploading] = useState(false);
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploading(true);
+    try {
+      const dataUrl = await compressImageFileToDataUrl(file);
+      onChange(dataUrl);
+    } catch (err) {
+      console.warn('Gagal memproses file gambar:', err);
+    } finally {
+      setIsUploading(false);
+      e.target.value = '';
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      {label && (
+        <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400">
+          {label}
+        </label>
+      )}
+      <div className="flex items-center gap-1.5">
+        <input
+          type="text"
+          value={value || ''}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          className="flex-1 min-w-0 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-medium text-xs"
+        />
+        <label
+          className="px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/50 dark:hover:bg-blue-900/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 text-[11px] font-bold cursor-pointer flex items-center gap-1 shrink-0 transition-colors"
+          title="Upload gambar dari perangkat"
+        >
+          <Upload className="w-3.5 h-3.5" />
+          <span className={compact ? 'hidden sm:inline' : ''}>{isUploading ? '...' : 'Upload'}</span>
+          <input type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
+        </label>
+        {value && (
+          <button
+            type="button"
+            onClick={() => onChange('')}
+            className="p-1.5 rounded-xl bg-slate-100 hover:bg-red-50 dark:bg-slate-800 dark:hover:bg-red-950/40 text-slate-500 hover:text-red-500 transition-colors shrink-0 cursor-pointer"
+            title="Hapus URL Gambar"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+
+      {isDrive && (
+        <div className="flex items-center gap-1.5 text-[10px] font-semibold text-emerald-700 dark:text-teal-400 bg-emerald-500/10 px-2.5 py-1 rounded-lg">
+          <CheckCircle2 className="w-3 h-3 shrink-0" />
+          <span>Link Google Drive terdeteksi (pastikan akses &ldquo;Siapa saja yang memiliki link&rdquo;)</span>
+        </div>
+      )}
+
+      {value && (
+        <div className="flex items-center gap-3 p-2 rounded-xl bg-slate-100/70 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800/70">
+          <div className={`${compact ? 'w-14 h-14' : 'w-20 h-20'} rounded-lg overflow-hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shrink-0 flex items-center justify-center`}>
+            <SmartImage
+              src={value}
+              alt="Preview"
+              className="w-full h-full object-cover"
+              style={{ objectPosition: `center ${posY ?? 50}%` }}
+            />
+          </div>
+          {onPosYChange && (
+            <div className="flex-1 min-w-0 space-y-1">
+              <div className="flex items-center justify-between text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                <span>Posisi Geser Atas/Bawah</span>
+                <span>{posY ?? 50}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={posY ?? 50}
+                onChange={(e) => onPosYChange(Number(e.target.value))}
+                className="w-full accent-emerald-600 cursor-pointer h-1.5"
+              />
+              <div className="flex gap-1">
+                {[
+                  { label: 'Atas', val: 0 },
+                  { label: 'Tengah', val: 50 },
+                  { label: 'Bawah', val: 100 },
+                ].map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => onPosYChange(preset.val)}
+                    className={`px-2 py-0.5 rounded text-[9px] font-bold cursor-pointer transition-colors ${
+                      (posY ?? 50) === preset.val
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ReorderableGalleryEditor({
+  items,
+  onChange,
+  title,
+  addButtonLabel = '+ Tambah Gambar (URL / Google Drive / Upload)',
+}: {
+  items: MenuImageItem[];
+  onChange: (items: MenuImageItem[]) => void;
+  title?: string;
+  addButtonLabel?: string;
+}) {
+  const [dragIdx, setDragIdx] = useState<number | null>(null);
+
+  return (
+    <div className="space-y-2.5">
+      {title && (
+        <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
+          {title}
+        </label>
+      )}
+      <div className="space-y-2.5">
+        {items.map((item, idx) => (
+          <div
+            key={idx}
+            draggable
+            onDragStart={() => setDragIdx(idx)}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={() => {
+              if (dragIdx !== null && dragIdx !== idx) {
+                onChange(moveArrayItem(items, dragIdx, idx));
+              }
+              setDragIdx(null);
+            }}
+            onDragEnd={() => setDragIdx(null)}
+            className={`p-3 rounded-xl border bg-slate-50/80 dark:bg-slate-950/50 space-y-2 transition-all ${
+              dragIdx === idx
+                ? 'border-blue-500 opacity-70 scale-[0.99]'
+                : 'border-slate-200 dark:border-slate-800'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                <GripVertical className="w-3.5 h-3.5 cursor-grab text-slate-400" />
+                <span>Gambar #{idx + 1}</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={idx === 0}
+                  onClick={() => onChange(moveArrayItem(items, idx, idx - 1))}
+                  className="p-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                  title="Geser ke Atas"
+                >
+                  <ArrowUp className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={idx === items.length - 1}
+                  onClick={() => onChange(moveArrayItem(items, idx, idx + 1))}
+                  className="p-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                  title="Geser ke Bawah"
+                >
+                  <ArrowDown className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChange(items.filter((_, i) => i !== idx))}
+                  className="p-1 rounded-lg text-red-500 hover:bg-red-500/10 cursor-pointer ml-1"
+                  title="Hapus Gambar"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <ImageInputControl
+              value={item.url}
+              onChange={(url) => {
+                const updated = [...items];
+                updated[idx] = { ...updated[idx], url };
+                onChange(updated);
+              }}
+              posY={item.posY ?? 50}
+              onPosYChange={(posY) => {
+                const updated = [...items];
+                updated[idx] = { ...updated[idx], posY };
+                onChange(updated);
+              }}
+              compact
+            />
+
+            <input
+              type="text"
+              value={item.caption || ''}
+              onChange={(e) => {
+                const updated = [...items];
+                updated[idx] = { ...updated[idx], caption: e.target.value };
+                onChange(updated);
+              }}
+              placeholder="Keterangan / Judul gambar (opsional)..."
+              className="w-full px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 text-xs"
+            />
+          </div>
+        ))}
+      </div>
+
+      <button
+        type="button"
+        onClick={() => onChange([...items, { url: '', caption: '', posY: 50 }])}
+        className="text-[11px] text-green dark:text-teal-400 font-bold hover:underline flex items-center gap-1 cursor-pointer"
+      >
+        <Plus className="w-3.5 h-3.5" />
+        <span>{addButtonLabel}</span>
+      </button>
+    </div>
+  );
+}
+
 function normalizeBoardMember(item: any) {
   if (!item || typeof item !== 'object') return null;
   const name = item.name || item.Nama || item.nama || item['Nama Pengurus'] || item['Nama Lengkap'] || item.Name || item.NAME || '';
@@ -664,6 +1126,7 @@ function normalizeBoardMember(item: any) {
   const period = item.period || item.Periode || item.periode || item.Period || item.PERIODE || '2022 - 2027';
   const dept = item.dept || item.Majelis || item.majelis || item.Departemen || item.dept || item.Dept || '';
   const photo = item.photo || item.Foto || item.foto || item.Photo || '';
+  const photoPosY = typeof item.photoPosY === 'number' ? item.photoPosY : 50;
   const bio = item.bio || item.Bio || item.Keterangan || item.keterangan || '';
 
   const trimmedName = String(name).trim();
@@ -677,6 +1140,7 @@ function normalizeBoardMember(item: any) {
     period: String(period).trim(),
     dept: String(dept).trim(),
     photo: String(photo).trim(),
+    photoPosY,
     bio: String(bio).trim()
   };
 }
@@ -742,8 +1206,20 @@ export default function App() {
     }
     return boardMembers;
   });
+  const [boardImagesState, setBoardImagesState] = useState<MenuImageItem[]>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('pca_board_images');
+      if (saved) {
+        try { return parseMenuImages(JSON.parse(saved)); } catch (e) {}
+      }
+    }
+    return [];
+  });
+  const [boardImagesForm, setBoardImagesForm] = useState<MenuImageItem[]>([]);
   const [isEditingBoard, setIsEditingBoard] = useState(false);
   const [boardForm, setBoardForm] = useState<any[]>([]);
+  const [draggedLinkIndex, setDraggedLinkIndex] = useState<number | null>(null);
+  const [draggedBoardIndex, setDraggedBoardIndex] = useState<number | null>(null);
   const [boardIntro, setBoardIntro] = useState(() => {
     if (typeof window !== 'undefined') {
       return localStorage.getItem('pca_board_intro') || "Berikut struktur kepengurusan resmi Pimpinan Cabang 'Aisyiyah Klaten Utara yang mengoordinasikan dakwah serta berbagai amal usaha sosial-pendidikan:";
@@ -809,13 +1285,20 @@ export default function App() {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('pca_office_details');
       if (saved) {
-        try { return JSON.parse(saved); } catch (e) {}
+        try {
+          const parsed = JSON.parse(saved);
+          return {
+            ...officeDetails,
+            ...parsed,
+            images: parseMenuImages(parsed.images),
+          };
+        } catch (e) {}
       }
     }
     return officeDetails;
   });
   const [isEditingOffice, setIsEditingOffice] = useState(false);
-  const [officeForm, setOfficeForm] = useState<any>({ name: '', address: '', googleMapsUrl: '', wazeUrl: '', phone: '', email: '' });
+  const [officeForm, setOfficeForm] = useState<any>({ name: '', address: '', googleMapsUrl: '', wazeUrl: '', phone: '', email: '', images: [] });
 
   const [profileDetailsState, setProfileDetailsState] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -827,7 +1310,10 @@ export default function App() {
             ...profileDetails,
             ...parsed,
             historyImage: parsed.historyImage || (profileDetails as any).historyImage || '/assets/aistudio/SK_Pengesahan_Cabang_Klaten_Utara_93daf655.jpeg',
-            daycareImage: parsed.daycareImage || (profileDetails as any).daycareImage || '/assets/aistudio/IMG_2592_a4772b5c.jpeg'
+            historyImagePosY: typeof parsed.historyImagePosY === 'number' ? parsed.historyImagePosY : 50,
+            daycareImage: parsed.daycareImage || (profileDetails as any).daycareImage || '/assets/aistudio/IMG_2592_a4772b5c.jpeg',
+            daycareImagePosY: typeof parsed.daycareImagePosY === 'number' ? parsed.daycareImagePosY : 50,
+            images: parseMenuImages(parsed.images),
           };
         } catch (e) {}
       }
@@ -835,7 +1321,7 @@ export default function App() {
     return profileDetails;
   });
   const [isEditingProfile, setIsEditingProfile] = useState(false);
-  const [profileForm, setProfileForm] = useState<any>({ history: '', historyImage: '', daycareImage: '', vision: '', mission: [], achievements: [] });
+  const [profileForm, setProfileForm] = useState<any>({ history: '', historyImage: '', historyImagePosY: 50, daycareImage: '', daycareImagePosY: 50, images: [], vision: '', mission: [], achievements: [] });
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [previewImageTitle, setPreviewImageTitle] = useState<string>('');
   const [previewImageSubtitle, setPreviewImageSubtitle] = useState<string>('');
@@ -936,10 +1422,57 @@ export default function App() {
 
     // 1. Links
     if (Array.isArray(data.links) && data.links.length > 0) {
-      setLinks(data.links);
-      localStorage.setItem('pca_links_custom', JSON.stringify(data.links));
+      let existingLocalLinks: ShortLink[] = [];
+      try {
+        const saved = localStorage.getItem('pca_links_custom');
+        if (saved) existingLocalLinks = JSON.parse(saved);
+      } catch (e) {}
+
+      const mergedLinks: ShortLink[] = data.links.map((l: any) => {
+        const localMatch = existingLocalLinks.find((el) => el.id === l.id) || linksData.find((dl) => dl.id === l.id);
+        const sheetImages = parseMenuImages(l.images || l.image);
+        const finalImages = sheetImages.length > 0 ? sheetImages : parseMenuImages(localMatch?.images || localMatch?.image);
+        return {
+          ...localMatch,
+          ...l,
+          emoji: l.emoji || localMatch?.emoji || '🔗',
+          description: l.description || localMatch?.description || '',
+          badgeColor: l.badgeColor || localMatch?.badgeColor || '',
+          isModal: l.isModal !== undefined ? l.isModal : (localMatch?.isModal ?? (l.id === 'profile' || l.id === 'board' || l.id === 'address')),
+          modalId: l.modalId || localMatch?.modalId,
+          images: finalImages,
+        };
+      });
+
+      const incomingIds = mergedLinks.map((l) => l.id).join(',');
+      const lastSheetIds = localStorage.getItem('pca_last_sheet_link_ids');
+      const customOrderRaw = localStorage.getItem('pca_links_custom_order');
+      localStorage.setItem('pca_last_sheet_link_ids', incomingIds);
+
+      let orderedLinks = mergedLinks;
+      if (customOrderRaw && lastSheetIds === incomingIds) {
+        try {
+          const customOrder: string[] = JSON.parse(customOrderRaw);
+          if (Array.isArray(customOrder) && customOrder.length > 0) {
+            const byId = new Map(mergedLinks.map((item) => [item.id, item]));
+            const reordered: ShortLink[] = [];
+            customOrder.forEach((cid) => {
+              const found = byId.get(cid);
+              if (found) {
+                reordered.push(found);
+                byId.delete(cid);
+              }
+            });
+            byId.forEach((rest) => reordered.push(rest));
+            orderedLinks = reordered;
+          }
+        } catch (e) {}
+      }
+
+      setLinks(orderedLinks);
+      localStorage.setItem('pca_links_custom', JSON.stringify(orderedLinks));
       const sheetClicks: Record<string, number> = {};
-      data.links.forEach((link: any) => {
+      orderedLinks.forEach((link: any) => {
         if (link.clicks !== undefined) {
           sheetClicks[link.id] = Number(link.clicks);
         }
@@ -952,11 +1485,22 @@ export default function App() {
 
     // 2. Profile Details
     if (data.profile && typeof data.profile === 'object' && (data.profile.history || data.profile.vision || data.profile.mission)) {
+      let existingProfile: any = profileDetails;
+      try {
+        const saved = localStorage.getItem('pca_profile_details');
+        if (saved) existingProfile = JSON.parse(saved);
+      } catch (e) {}
+
+      const sheetGallery = parseMenuImages(data.profile.images);
       const mergedProfile = {
         ...profileDetails,
+        ...existingProfile,
         ...data.profile,
-        historyImage: data.profile.historyImage || (profileDetails as any).historyImage || '/assets/aistudio/SK_Pengesahan_Cabang_Klaten_Utara_93daf655.jpeg',
-        daycareImage: data.profile.daycareImage || (profileDetails as any).daycareImage || '/assets/aistudio/IMG_2592_a4772b5c.jpeg'
+        historyImage: data.profile.historyImage || existingProfile?.historyImage || (profileDetails as any).historyImage || '/assets/aistudio/SK_Pengesahan_Cabang_Klaten_Utara_93daf655.jpeg',
+        historyImagePosY: typeof data.profile.historyImagePosY === 'number' ? data.profile.historyImagePosY : (typeof existingProfile?.historyImagePosY === 'number' ? existingProfile.historyImagePosY : 50),
+        daycareImage: data.profile.daycareImage || existingProfile?.daycareImage || (profileDetails as any).daycareImage || '/assets/aistudio/IMG_2592_a4772b5c.jpeg',
+        daycareImagePosY: typeof data.profile.daycareImagePosY === 'number' ? data.profile.daycareImagePosY : (typeof existingProfile?.daycareImagePosY === 'number' ? existingProfile.daycareImagePosY : 50),
+        images: sheetGallery.length > 0 ? sheetGallery : parseMenuImages(existingProfile?.images),
       };
       setProfileDetailsState(mergedProfile);
       localStorage.setItem('pca_profile_details', JSON.stringify(mergedProfile));
@@ -965,9 +1509,23 @@ export default function App() {
 
     // 3. Board Members (Pengurus)
     if (Array.isArray(data.board) && data.board.length > 0) {
+      let existingBoard: any[] = [];
+      try {
+        const saved = localStorage.getItem('pca_board_members');
+        if (saved) existingBoard = JSON.parse(saved);
+      } catch (e) {}
+
       const normalizedBoard = data.board
         .map((b: any) => normalizeBoardMember(b))
-        .filter((b: any) => b !== null);
+        .filter((b: any) => b !== null)
+        .map((b: any) => {
+          const match = existingBoard.find((eb) => eb.name === b.name && eb.role === b.role) || existingBoard.find((eb) => eb.name === b.name);
+          return {
+            ...b,
+            photo: b.photo || match?.photo || '',
+            photoPosY: typeof b.photoPosY === 'number' ? b.photoPosY : (typeof match?.photoPosY === 'number' ? match.photoPosY : 50),
+          };
+        });
       if (normalizedBoard.length > 0) {
         setBoardMembersState(normalizedBoard);
         localStorage.setItem('pca_board_members', JSON.stringify(normalizedBoard));
@@ -1009,20 +1567,50 @@ export default function App() {
         setAddressMenuSubtitle(data.boardConfig.addressMenuSubtitle);
         localStorage.setItem('pca_address_menu_subtitle', data.boardConfig.addressMenuSubtitle);
       }
+      const cfgBoardImgs = parseMenuImages(data.boardConfig.boardImages);
+      if (cfgBoardImgs.length > 0) {
+        setBoardImagesState(cfgBoardImgs);
+        localStorage.setItem('pca_board_images', JSON.stringify(cfgBoardImgs));
+      }
       processedAny = true;
     }
 
     // 5. Office Details
     if (data.office && typeof data.office === 'object' && (data.office.name || data.office.address)) {
-      setOfficeDetailsState(data.office);
-      localStorage.setItem('pca_office_details', JSON.stringify(data.office));
+      let existingOffice: any = officeDetails;
+      try {
+        const saved = localStorage.getItem('pca_office_details');
+        if (saved) existingOffice = JSON.parse(saved);
+      } catch (e) {}
+      const sheetOfficeImages = parseMenuImages(data.office.images);
+      const mergedOffice = {
+        ...officeDetails,
+        ...existingOffice,
+        ...data.office,
+        images: sheetOfficeImages.length > 0 ? sheetOfficeImages : parseMenuImages(existingOffice?.images),
+      };
+      setOfficeDetailsState(mergedOffice);
+      localStorage.setItem('pca_office_details', JSON.stringify(mergedOffice));
       processedAny = true;
     }
 
     // 6. Sub Branches (Ranting)
     if (Array.isArray(data.sub_branches) && data.sub_branches.length > 0) {
-      setSubBranchesState(data.sub_branches);
-      localStorage.setItem('pca_sub_branches', JSON.stringify(data.sub_branches));
+      let existingSubs: any[] = [];
+      try {
+        const saved = localStorage.getItem('pca_sub_branches');
+        if (saved) existingSubs = JSON.parse(saved);
+      } catch (e) {}
+      const mergedSubs = data.sub_branches.map((s: any) => {
+        const match = existingSubs.find((es) => es.name === s.name);
+        return {
+          ...s,
+          image: s.image || match?.image || '',
+          imagePosY: typeof s.imagePosY === 'number' ? s.imagePosY : (typeof match?.imagePosY === 'number' ? match.imagePosY : 50),
+        };
+      });
+      setSubBranchesState(mergedSubs);
+      localStorage.setItem('pca_sub_branches', JSON.stringify(mergedSubs));
       processedAny = true;
     }
 
@@ -1138,8 +1726,9 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
   if (profileRows.length > 0) {
     const p = profileRows[0];
     const history = p.history || p.History || p.sejarah || p.Sejarah || "";
-    const historyImage = p.historyImage || p.history_image || p.foto_sk || p.gambar_sk || p.foto || p.image || '/assets/aistudio/SK_Pengesahan_Cabang_Klaten_Utara_93daf655.jpeg';
-    const daycareImage = p.daycareImage || p.daycare_image || p.foto_sk_daycare || p.gambar_daycare || '/assets/aistudio/IMG_2592_a4772b5c.jpeg';
+    const historyImage = p.historyImage || p.history_image || p.foto_sk || p.gambar_sk || p.foto || p.image || '';
+    const daycareImage = p.daycareImage || p.daycare_image || p.foto_sk_daycare || p.gambar_daycare || '';
+    const images = parseMenuImages(p.images || p.galeri || p.gallery);
     const vision = p.vision || p.Vision || p.visi || p.Visi || "";
     const rawMission = p.mission || p.Mission || p.misi || p.Misi || "";
     const rawAch = p.achievements || p.Achievements || p.prestasi || p.Prestasi || p['amal usaha'] || "";
@@ -1148,6 +1737,7 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
       history,
       historyImage,
       daycareImage,
+      images,
       vision,
       mission: parseJsonOrStringList(rawMission),
       achievements: parseJsonOrStringList(rawAch)
@@ -1162,14 +1752,16 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
       googleMapsUrl: o.googleMapsUrl || o.google_maps_url || o['Google Maps'] || o.maps || "",
       wazeUrl: o.wazeUrl || o.waze_url || o['Waze'] || "",
       phone: String(o.phone || o.Phone || o.telepon || o.Telepon || o.wa || o['No HP'] || ""),
-      email: o.email || o.Email || o.surel || ""
+      email: o.email || o.Email || o.surel || "",
+      images: parseMenuImages(o.images || o.foto || o.gambar),
     };
   }
 
   if (subRows.length > 0) {
     resultData.sub_branches = subRows.map((s: any) => ({
       name: s.name || s.Name || s.nama || s.Nama || s.PRA || s.Ranting || "",
-      location: s.location || s.Location || s.lokasi || s.Lokasi || s.wilayah || s.Wilayah || ""
+      location: s.location || s.Location || s.lokasi || s.Lokasi || s.wilayah || s.Wilayah || "",
+      image: s.image || s.Image || s.foto || s.Foto || s.gambar || "",
     })).filter((s: any) => s.name || s.location);
   }
 
@@ -1183,7 +1775,8 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
       boardMenuTitle: c.boardMenuTitle || c.board_menu_title || "",
       boardMenuSubtitle: c.boardMenuSubtitle || c.board_menu_subtitle || "",
       addressMenuTitle: c.addressMenuTitle || c.address_menu_title || "",
-      addressMenuSubtitle: c.addressMenuSubtitle || c.address_menu_subtitle || ""
+      addressMenuSubtitle: c.addressMenuSubtitle || c.address_menu_subtitle || "",
+      boardImages: c.boardImages || c.board_images || "",
     };
   }
 
@@ -1202,14 +1795,15 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
     resultData.links = linksRows.map((l: any) => ({
       id: l.id || l.ID || l.id_link || `link_${Math.random().toString(36).substring(2, 7)}`,
       title: l.title || l.Title || l.judul || l.Judul || "",
-      subtitle: l.subtitle || l.Subtitle || l.deskripsi || l.Deskripsi || "",
+      subtitle: l.subtitle || l.Subtitle || l.subjudul || l.Subjudul || "",
       url: l.url || l.URL || l.link || l.Link || l.tautan || "",
-      icon: l.icon || l.Icon || l.ikon || "Globe",
-      badge: l.badge || l.Badge || l.kategori || "",
-      category: l.category || l.Category || l.kategori || "umum",
+      emoji: l.emoji || l.Emoji || l.ikon || "",
+      badge: l.badge || l.Badge || "",
+      badgeColor: l.badgeColor || l.badge_color || "",
+      description: l.description || l.Description || l.deskripsi || l.Deskripsi || "",
+      category: l.category || l.Category || l.kategori || "social",
       clicks: Number(l.clicks || l.Clicks || l.klik || 0),
-      popular: l.popular === true || l.popular === "TRUE" || l.popular === "true",
-      new: l.new === true || l.new === "TRUE" || l.new === "true"
+      images: parseMenuImages(l.images || l.image || l.gambar || l.foto),
     })).filter((l: any) => l.title || l.url);
   }
 
@@ -1365,15 +1959,20 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
 
   // Admin Data Management Helpers
   const handleSaveLink = (savedLink: ShortLink) => {
-    setLinks(prev => {
-      const exists = prev.some(l => l.id === savedLink.id);
-      let newLinks;
+    const cleanedLink: ShortLink = {
+      ...savedLink,
+      images: (savedLink.images || []).filter(img => img.url && img.url.trim().length > 0),
+    };
+    setLinks((prev: ShortLink[]) => {
+      const exists = prev.some(l => l.id === cleanedLink.id);
+      let newLinks: ShortLink[];
       if (exists) {
-        newLinks = prev.map(l => l.id === savedLink.id ? savedLink : l);
+        newLinks = prev.map(l => l.id === cleanedLink.id ? cleanedLink : l);
       } else {
-        newLinks = [...prev, savedLink];
+        newLinks = [...prev, cleanedLink];
       }
       localStorage.setItem('pca_links_custom', JSON.stringify(newLinks));
+      localStorage.setItem('pca_links_custom_order', JSON.stringify(newLinks.map(l => l.id)));
       return newLinks;
     });
 
@@ -1385,7 +1984,7 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'save_link',
-          link: savedLink
+          link: cleanedLink
         })
       })
       .then(() => setTimeout(() => fetchLinksFromSheet(false), 800))
@@ -1399,9 +1998,10 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
 
   const handleDeleteLink = (id: string) => {
     if (confirm("Apakah Anda yakin ingin menghapus tautan ini?")) {
-      setLinks(prev => {
+      setLinks((prev: ShortLink[]) => {
         const filtered = prev.filter(l => l.id !== id);
         localStorage.setItem('pca_links_custom', JSON.stringify(filtered));
+        localStorage.setItem('pca_links_custom_order', JSON.stringify(filtered.map(l => l.id)));
         return filtered;
       });
 
@@ -1422,10 +2022,39 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
     }
   };
 
+  const handleReorderLinks = (fromIndex: number, toIndex: number) => {
+    if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0) return;
+    playSoftClick();
+    setLinks((prev: ShortLink[]) => {
+      if (fromIndex >= prev.length || toIndex >= prev.length) return prev;
+      const newLinks = moveArrayItem<ShortLink>(prev, fromIndex, toIndex);
+      localStorage.setItem('pca_links_custom', JSON.stringify(newLinks));
+      localStorage.setItem('pca_links_custom_order', JSON.stringify(newLinks.map(l => l.id)));
+
+      if (appsScriptUrl) {
+        fetch(appsScriptUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'save_links_order',
+            links: newLinks
+          })
+        }).catch(err => console.warn("Gagal mensinkronisasi urutan tautan ke Google Sheets:", err));
+      }
+
+      return newLinks;
+    });
+  };
+
   const handleSaveBoardMembers = () => {
     playSoftClick();
     setBoardMembersState(boardForm);
     localStorage.setItem('pca_board_members', JSON.stringify(boardForm));
+
+    const cleanBoardImages = boardImagesForm.filter(img => img.url && img.url.trim().length > 0);
+    setBoardImagesState(cleanBoardImages);
+    localStorage.setItem('pca_board_images', JSON.stringify(cleanBoardImages));
     
     setBoardIntro(boardIntroForm);
     localStorage.setItem('pca_board_intro', boardIntroForm);
@@ -1448,6 +2077,7 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
         body: JSON.stringify({
           action: 'save_board',
           board: boardForm,
+          boardImages: cleanBoardImages,
           boardIntro: boardIntroForm,
           boardQuote: boardQuoteForm,
           boardMenuTitle: boardMenuTitleForm,
@@ -1459,13 +2089,17 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
     }
 
     setIsEditingBoard(false);
-    alert("Daftar Pengurus beserta kutipan pengantar dan keterangan menu berhasil disimpan dan disinkronkan ke Google Sheets!");
+    alert("Daftar Pengurus, foto/galeri, kutipan pengantar dan keterangan menu berhasil disimpan dan disinkronkan ke Google Sheets!");
   };
 
   const handleSaveOfficeDetails = () => {
     playSoftClick();
-    setOfficeDetailsState(officeForm);
-    localStorage.setItem('pca_office_details', JSON.stringify(officeForm));
+    const cleanedOffice = {
+      ...officeForm,
+      images: (officeForm.images || []).filter((img: MenuImageItem) => img.url && img.url.trim().length > 0),
+    };
+    setOfficeDetailsState(cleanedOffice);
+    localStorage.setItem('pca_office_details', JSON.stringify(cleanedOffice));
 
     setAddressMenuTitle(addressMenuTitleForm);
     localStorage.setItem('pca_address_menu_title', addressMenuTitleForm);
@@ -1481,7 +2115,7 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'save_office',
-          office: officeForm,
+          office: cleanedOffice,
           addressMenuTitle: addressMenuTitleForm,
           addressMenuSubtitle: addressMenuSubtitleForm
         })
@@ -1496,8 +2130,12 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
 
   const handleSaveProfileDetails = () => {
     playSoftClick();
-    setProfileDetailsState(profileForm);
-    localStorage.setItem('pca_profile_details', JSON.stringify(profileForm));
+    const cleanedProfile = {
+      ...profileForm,
+      images: (profileForm.images || []).filter((img: MenuImageItem) => img.url && img.url.trim().length > 0),
+    };
+    setProfileDetailsState(cleanedProfile);
+    localStorage.setItem('pca_profile_details', JSON.stringify(cleanedProfile));
     setSubBranchesState(subBranchesForm);
     localStorage.setItem('pca_sub_branches', JSON.stringify(subBranchesForm));
 
@@ -1515,7 +2153,7 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'save_profile',
-          profile: profileForm,
+          profile: cleanedProfile,
           profileMenuTitle: profileMenuTitleForm,
           profileMenuSubtitle: profileMenuSubtitleForm
         })
@@ -1745,6 +2383,7 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
                     badge: '',
                     badgeColor: '',
                     description: '',
+                    images: [],
                   });
                   setShowLinkEditorModal(true);
                 }}
@@ -1759,8 +2398,22 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
           {links.map((link, index) => (
             <div
               key={link.id}
+              draggable={isAdminLoggedIn}
+              onDragStart={() => { if (isAdminLoggedIn) setDraggedLinkIndex(index); }}
+              onDragOver={(e) => { if (isAdminLoggedIn) e.preventDefault(); }}
+              onDrop={() => {
+                if (isAdminLoggedIn && draggedLinkIndex !== null && draggedLinkIndex !== index) {
+                  handleReorderLinks(draggedLinkIndex, index);
+                }
+                setDraggedLinkIndex(null);
+              }}
+              onDragEnd={() => setDraggedLinkIndex(null)}
               onClick={() => handleLinkClick(link.id, !!link.isModal, link.url)}
-              className="w-full flex items-center justify-between p-4 rounded-2xl bg-[var(--glass-bg)] border border-[var(--glass-border)] shadow-[var(--glass-shadow)] hover:bg-[var(--link-hover-bg)] hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 cursor-pointer group text-left relative overflow-hidden"
+              className={`w-full flex items-center justify-between p-4 rounded-2xl bg-[var(--glass-bg)] border shadow-[var(--glass-shadow)] hover:bg-[var(--link-hover-bg)] hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 cursor-pointer group text-left relative overflow-hidden ${
+                draggedLinkIndex === index
+                  ? 'border-blue-500 opacity-65 scale-[0.98]'
+                  : 'border-[var(--glass-border)]'
+              }`}
               style={{ animationDelay: `${index * 80}ms` }}
               aria-label={link.ariaLabel}
               role="button"
@@ -1773,7 +2426,16 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
               }}
             >
               {/* LEFT CONTENT: EMOJI & TEXTS */}
-              <div className="flex items-center gap-3.5 min-w-0 flex-1">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                {isAdminLoggedIn && (
+                  <span
+                    className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-grab flex-shrink-0"
+                    title="Seret untuk menggeser urutan menu"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <GripVertical className="w-4 h-4" />
+                  </span>
+                )}
                 {/* EMOJI ICON */}
                 <span className="text-2xl filter drop-shadow-sm group-hover:scale-110 transition-transform duration-300 select-none flex-shrink-0">
                   {link.emoji}
@@ -1792,6 +2454,12 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
                         {link.badge}
                       </span>
                     )}
+                    {((link.images && link.images.length > 0) || link.image) && (
+                      <span className="text-[9px] px-1.5 py-0.5 rounded-full font-bold bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300 inline-flex items-center gap-0.5 select-none">
+                        <ImageIcon className="w-2.5 h-2.5" />
+                        <span>{link.images?.length || 1}</span>
+                      </span>
+                    )}
                   </div>
                   {(link.subtitle || link.id === 'profile' || link.id === 'board' || link.id === 'address') && (
                     <p className="text-xs text-slate-400 dark:text-slate-500 truncate mt-0.5 font-medium">
@@ -1802,18 +2470,45 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
               </div>
 
               {/* RIGHT CONTENT: EXPLICIT BUTTONS PERFECTLY ALIGNED VERTICALLY (LURUS KEBAWAH POSISI SAMA) */}
-              <div className="flex-shrink-0 ml-3 flex items-center gap-2">
+              <div className="flex-shrink-0 ml-2 flex items-center gap-1.5">
                 {isAdminLoggedIn && (
-                  <div className="flex items-center gap-1.5 mr-1">
+                  <div className="flex items-center gap-1 mr-1">
+                    <button
+                      type="button"
+                      disabled={index === 0}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleReorderLinks(index, index - 1);
+                      }}
+                      className="p-1.5 rounded-xl bg-slate-500/10 hover:bg-slate-500/20 text-slate-600 dark:text-slate-300 border border-slate-400/20 transition-all disabled:opacity-30 cursor-pointer"
+                      title="Geser Menu ke Atas"
+                    >
+                      <ArrowUp className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={index === links.length - 1}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleReorderLinks(index, index + 1);
+                      }}
+                      className="p-1.5 rounded-xl bg-slate-500/10 hover:bg-slate-500/20 text-slate-600 dark:text-slate-300 border border-slate-400/20 transition-all disabled:opacity-30 cursor-pointer"
+                      title="Geser Menu ke Bawah"
+                    >
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    </button>
                     <button 
                       onClick={(e) => {
                         e.stopPropagation();
                         playModalOpenSound();
-                        setEditingLink(link);
+                        setEditingLink({
+                          ...link,
+                          images: parseMenuImages(link.images || link.image),
+                        });
                         setShowLinkEditorModal(true);
                       }}
                       className="p-1.5 rounded-xl bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 border border-blue-500/20 transition-all hover:scale-110 active:scale-95 cursor-pointer"
-                      title="Edit Tautan"
+                      title="Edit Tautan & Gambar"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
                     </button>
@@ -1921,7 +2616,10 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
                         setProfileForm({ 
                           history: profileDetailsState.history || '', 
                           historyImage: profileDetailsState.historyImage || (profileDetails as any).historyImage || '/assets/aistudio/SK_Pengesahan_Cabang_Klaten_Utara_93daf655.jpeg',
+                          historyImagePosY: typeof profileDetailsState.historyImagePosY === 'number' ? profileDetailsState.historyImagePosY : 50,
                           daycareImage: profileDetailsState.daycareImage || (profileDetails as any).daycareImage || '/assets/aistudio/IMG_2592_a4772b5c.jpeg',
+                          daycareImagePosY: typeof profileDetailsState.daycareImagePosY === 'number' ? profileDetailsState.daycareImagePosY : 50,
+                          images: parseMenuImages(profileDetailsState.images),
                           vision: profileDetailsState.vision || '', 
                           mission: [...(profileDetailsState.mission || [])], 
                           achievements: [...(profileDetailsState.achievements || [])] 
@@ -1956,25 +2654,29 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
                     />
                   </div>
 
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-500 mb-1">FOTO DOKUMEN SEJARAH / SK PENGESAHAN (URL / PATH)</label>
-                    <input 
-                      type="text"
-                      value={profileForm.historyImage || ''}
-                      onChange={(e) => setProfileForm({...profileForm, historyImage: e.target.value})}
-                      placeholder="/assets/aistudio/SK_Pengesahan_Cabang_Klaten_Utara_93daf655.jpeg"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-medium text-xs"
-                    />
-                  </div>
+                  <ImageInputControl
+                    label="FOTO DOKUMEN SEJARAH / SK PENGESAHAN (URL / GOOGLE DRIVE / UPLOAD)"
+                    value={profileForm.historyImage || ''}
+                    onChange={(val) => setProfileForm({...profileForm, historyImage: val})}
+                    posY={profileForm.historyImagePosY ?? 50}
+                    onPosYChange={(posY) => setProfileForm({...profileForm, historyImagePosY: posY})}
+                    placeholder="/assets/aistudio/SK_Pengesahan_Cabang_Klaten_Utara_93daf655.jpeg"
+                  />
 
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-500 mb-1">FOTO DOKUMEN SK PENDIRIAN DAYCARE LANSIA (URL / PATH)</label>
-                    <input 
-                      type="text"
-                      value={profileForm.daycareImage || ''}
-                      onChange={(e) => setProfileForm({...profileForm, daycareImage: e.target.value})}
-                      placeholder="/assets/aistudio/IMG_2592_a4772b5c.jpeg"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-medium text-xs"
+                  <ImageInputControl
+                    label="FOTO DOKUMEN SK PENDIRIAN DAYCARE LANSIA (URL / GOOGLE DRIVE / UPLOAD)"
+                    value={profileForm.daycareImage || ''}
+                    onChange={(val) => setProfileForm({...profileForm, daycareImage: val})}
+                    posY={profileForm.daycareImagePosY ?? 50}
+                    onPosYChange={(posY) => setProfileForm({...profileForm, daycareImagePosY: posY})}
+                    placeholder="/assets/aistudio/IMG_2592_a4772b5c.jpeg"
+                  />
+
+                  <div className="p-3.5 rounded-2xl bg-slate-100/60 dark:bg-slate-950/40 border border-slate-200/70 dark:border-slate-800/60">
+                    <ReorderableGalleryEditor
+                      title="GALERI FOTO & DOKUMEN TAMBAHAN PROFIL (SUPPORT GOOGLE DRIVE & GESER ATAS/BAWAH)"
+                      items={profileForm.images || []}
+                      onChange={(images) => setProfileForm({...profileForm, images})}
                     />
                   </div>
 
@@ -1989,10 +2691,30 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold text-slate-500 mb-1">MISI DAKWAH</label>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">MISI DAKWAH (DAPAT DIGESER ATAS/BAWAH)</label>
                     <div className="space-y-2">
                       {profileForm.mission.map((mis: string, idx: number) => (
-                        <div key={idx} className="flex gap-2 items-center">
+                        <div key={idx} className="flex gap-1.5 items-center">
+                          <div className="flex flex-col gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => setProfileForm({...profileForm, mission: moveArrayItem(profileForm.mission, idx, idx - 1)})}
+                              className="p-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer"
+                              title="Geser Misi ke Atas"
+                            >
+                              <ArrowUp className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === profileForm.mission.length - 1}
+                              onClick={() => setProfileForm({...profileForm, mission: moveArrayItem(profileForm.mission, idx, idx + 1)})}
+                              className="p-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer"
+                              title="Geser Misi ke Bawah"
+                            >
+                              <ArrowDown className="w-3 h-3" />
+                            </button>
+                          </div>
                           <input 
                             type="text" 
                             value={mis}
@@ -2009,7 +2731,7 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
                               const updated = profileForm.mission.filter((_: any, i: number) => i !== idx);
                               setProfileForm({...profileForm, mission: updated});
                             }}
-                            className="p-1.5 text-red-500 hover:bg-red-500/10 rounded-xl"
+                            className="p-1.5 text-red-500 hover:bg-red-500/10 rounded-xl cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -2018,7 +2740,7 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
                       <button 
                         type="button"
                         onClick={() => setProfileForm({...profileForm, mission: [...profileForm.mission, '']})}
-                        className="text-[11px] text-green dark:text-teal-400 font-bold hover:underline"
+                        className="text-[11px] text-green dark:text-teal-400 font-bold hover:underline cursor-pointer"
                       >
                         + Tambah Misi Baru
                       </button>
@@ -2026,10 +2748,30 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold text-slate-500 mb-1">AMAL USAHA & PRESTASI UNGGULAN</label>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">AMAL USAHA & PRESTASI UNGGULAN (DAPAT DIGESER ATAS/BAWAH)</label>
                     <div className="space-y-2">
                       {profileForm.achievements.map((ach: string, idx: number) => (
-                        <div key={idx} className="flex gap-2 items-center">
+                        <div key={idx} className="flex gap-1.5 items-center">
+                          <div className="flex flex-col gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => setProfileForm({...profileForm, achievements: moveArrayItem(profileForm.achievements, idx, idx - 1)})}
+                              className="p-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer"
+                              title="Geser Prestasi ke Atas"
+                            >
+                              <ArrowUp className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === profileForm.achievements.length - 1}
+                              onClick={() => setProfileForm({...profileForm, achievements: moveArrayItem(profileForm.achievements, idx, idx + 1)})}
+                              className="p-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer"
+                              title="Geser Prestasi ke Bawah"
+                            >
+                              <ArrowDown className="w-3 h-3" />
+                            </button>
+                          </div>
                           <input 
                             type="text" 
                             value={ach}
@@ -2046,7 +2788,7 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
                               const updated = profileForm.achievements.filter((_: any, i: number) => i !== idx);
                               setProfileForm({...profileForm, achievements: updated});
                             }}
-                            className="p-1.5 text-red-500 hover:bg-red-500/10 rounded-xl"
+                            className="p-1.5 text-red-500 hover:bg-red-500/10 rounded-xl cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -2055,7 +2797,7 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
                       <button 
                         type="button"
                         onClick={() => setProfileForm({...profileForm, achievements: [...profileForm.achievements, '']})}
-                        className="text-[11px] text-green dark:text-teal-400 font-bold hover:underline"
+                        className="text-[11px] text-green dark:text-teal-400 font-bold hover:underline cursor-pointer"
                       >
                         + Tambah Amal Usaha / Prestasi
                       </button>
@@ -2063,57 +2805,95 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold text-slate-500 mb-2">PIMPINAN RANTING 'AISYIYAH (PRA)</label>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-2">PIMPINAN RANTING 'AISYIYAH (PRA) (DAPAT DIGESER & DITAMBAH GAMBAR)</label>
                     <div className="space-y-3">
                       {subBranchesForm.map((ran: any, idx: number) => (
-                        <div key={idx} className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/40 flex items-center gap-3">
-                          <div className="flex-1 grid grid-cols-2 gap-3 text-xs">
-                            <div>
-                              <label className="block text-[9px] font-bold text-slate-400 mb-1">NAMA RANTING</label>
-                              <input 
-                                type="text" 
-                                value={ran.name || ''}
-                                onChange={(e) => {
-                                  const updated = [...subBranchesForm];
-                                  updated[idx] = { ...updated[idx], name: e.target.value };
-                                  setSubBranchesForm(updated);
-                                }}
-                                className="w-full px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-bold"
-                                placeholder="Contoh: PRA Belang Wetan"
-                              />
+                        <div key={idx} className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/40 space-y-2.5">
+                          <div className="flex items-center gap-2">
+                            <div className="flex flex-col gap-0.5 shrink-0">
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => setSubBranchesForm(moveArrayItem(subBranchesForm, idx, idx - 1))}
+                                className="p-1 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer"
+                                title="Geser Ranting ke Atas"
+                              >
+                                <ArrowUp className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === subBranchesForm.length - 1}
+                                onClick={() => setSubBranchesForm(moveArrayItem(subBranchesForm, idx, idx + 1))}
+                                className="p-1 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer"
+                                title="Geser Ranting ke Bawah"
+                              >
+                                <ArrowDown className="w-3 h-3" />
+                              </button>
                             </div>
-                            <div>
-                              <label className="block text-[9px] font-bold text-slate-400 mb-1">WILAYAH/KETERANGAN</label>
-                              <input 
-                                type="text" 
-                                value={ran.location || ''}
-                                onChange={(e) => {
-                                  const updated = [...subBranchesForm];
-                                  updated[idx] = { ...updated[idx], location: e.target.value };
-                                  setSubBranchesForm(updated);
-                                }}
-                                className="w-full px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-medium"
-                                placeholder="Contoh: Ranting Belang Wetan"
-                              />
+                            <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                              <div>
+                                <label className="block text-[9px] font-bold text-slate-400 mb-1">NAMA RANTING</label>
+                                <input 
+                                  type="text" 
+                                  value={ran.name || ''}
+                                  onChange={(e) => {
+                                    const updated = [...subBranchesForm];
+                                    updated[idx] = { ...updated[idx], name: e.target.value };
+                                    setSubBranchesForm(updated);
+                                  }}
+                                  className="w-full px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-bold"
+                                  placeholder="Contoh: PRA Belang Wetan"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[9px] font-bold text-slate-400 mb-1">WILAYAH/KETERANGAN</label>
+                                <input 
+                                  type="text" 
+                                  value={ran.location || ''}
+                                  onChange={(e) => {
+                                    const updated = [...subBranchesForm];
+                                    updated[idx] = { ...updated[idx], location: e.target.value };
+                                    setSubBranchesForm(updated);
+                                  }}
+                                  className="w-full px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-medium"
+                                  placeholder="Contoh: Ranting Belang Wetan"
+                                />
+                              </div>
                             </div>
+                            <button 
+                              type="button"
+                              onClick={() => {
+                                const updated = subBranchesForm.filter((_, i) => i !== idx);
+                                setSubBranchesForm(updated);
+                              }}
+                              className="p-2 text-red-500 hover:bg-red-500/10 rounded-xl cursor-pointer"
+                              title="Hapus Ranting"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
                           </div>
-                          <button 
-                            type="button"
-                            onClick={() => {
-                              const updated = subBranchesForm.filter((_, i) => i !== idx);
+                          <ImageInputControl
+                            label="FOTO RANTING (OPSIONAL — URL / GOOGLE DRIVE / UPLOAD)"
+                            value={ran.image || ''}
+                            onChange={(val) => {
+                              const updated = [...subBranchesForm];
+                              updated[idx] = { ...updated[idx], image: val };
                               setSubBranchesForm(updated);
                             }}
-                            className="p-2 text-red-500 hover:bg-red-500/10 rounded-xl"
-                            title="Hapus Ranting"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                            posY={ran.imagePosY ?? 50}
+                            onPosYChange={(posY) => {
+                              const updated = [...subBranchesForm];
+                              updated[idx] = { ...updated[idx], imagePosY: posY };
+                              setSubBranchesForm(updated);
+                            }}
+                            compact
+                          />
                         </div>
                       ))}
                       
                       <button 
                         type="button"
-                        onClick={() => setSubBranchesForm([...subBranchesForm, { name: '', location: '' }])}
+                        onClick={() => setSubBranchesForm([...subBranchesForm, { name: '', location: '', image: '' }])}
                         className="text-[11px] text-green dark:text-teal-400 font-bold hover:underline flex items-center gap-1 cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" />
@@ -2176,11 +2956,11 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
 
                               {/* IMAGE CONTAINER (CENTERED & PROPORTIONAL) */}
                               <div className="p-3 sm:p-5 flex justify-center items-center bg-slate-100/60 dark:bg-slate-950/60">
-                                <img 
+                                <SmartImage 
                                   src={imageSrc} 
                                   alt="Surat Keputusan Pengesahan Organisasi Nomor 1762/PPA/A/IX/1997 Pimpinan Pusat Aisyiyah Cabang Klaten Utara" 
                                   className="w-full h-auto max-h-[460px] sm:max-h-[540px] object-contain rounded-xl shadow-md border border-slate-200/60 dark:border-slate-800 group-hover:scale-[1.015] transition-all duration-300"
-                                  loading="lazy"
+                                  style={{ objectPosition: `center ${profileDetailsState.historyImagePosY ?? 50}%` }}
                                 />
                               </div>
 
@@ -2238,11 +3018,11 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
 
                           {/* IMAGE CONTAINER (CENTERED & PROPORTIONAL) */}
                           <div className="p-3 sm:p-5 flex justify-center items-center bg-slate-100/60 dark:bg-slate-950/60">
-                            <img 
+                            <SmartImage 
                               src={daycareSrc} 
                               alt="Surat Keputusan Nomor 02/SK-PDA/A/VII/2026 tentang Penetapan Pendirian Daycare Lansia Pimpinan Cabang Aisyiyah Klaten Utara" 
                               className="w-full h-auto max-h-[460px] sm:max-h-[540px] object-contain rounded-xl shadow-md border border-slate-200/60 dark:border-slate-800 group-hover:scale-[1.015] transition-all duration-300"
-                              loading="lazy"
+                              style={{ objectPosition: `center ${profileDetailsState.daycareImagePosY ?? 50}%` }}
                             />
                           </div>
 
@@ -2262,6 +3042,44 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
                       </div>
                     );
                   })()}
+
+                  {/* GALERI / DOKUMEN TAMBAHAN PROFIL */}
+                  {Array.isArray(profileDetailsState.images) && profileDetailsState.images.length > 0 && (
+                    <div className="space-y-4">
+                      {profileDetailsState.images.map((imgItem: MenuImageItem, idx: number) => (
+                        <div key={idx} className="my-3 flex flex-col items-center justify-center">
+                          <div
+                            onClick={() => {
+                              playSoftClick();
+                              setPreviewImage(imgItem.url);
+                              setPreviewImageTitle(imgItem.caption || `Dokumen Profil #${idx + 1}`);
+                              setPreviewImageSubtitle("Dokumentasi Resmi Pimpinan Cabang 'Aisyiyah Klaten Utara");
+                              setPreviewImageDownloadName(`Profil_PCA_Dokumen_${idx + 1}.jpeg`);
+                            }}
+                            className="group relative cursor-pointer overflow-hidden rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 shadow-md hover:shadow-xl transition-all duration-300 w-full max-w-sm sm:max-w-md md:max-w-lg"
+                          >
+                            <div className="p-2.5 sm:p-4 flex justify-center items-center bg-slate-100/60 dark:bg-slate-950/60">
+                              <SmartImage
+                                src={imgItem.url}
+                                alt={imgItem.caption || `Dokumentasi Profil ${idx + 1}`}
+                                className="w-full h-auto max-h-[460px] object-contain rounded-xl shadow-sm group-hover:scale-[1.015] transition-all duration-300"
+                                style={{ objectPosition: `center ${imgItem.posY ?? 50}%` }}
+                              />
+                            </div>
+                            <div className="px-3.5 py-2.5 bg-white/95 dark:bg-slate-900/95 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                              <p className="font-bold text-slate-800 dark:text-slate-100 text-xs truncate">
+                                {imgItem.caption || `Dokumentasi Profil #${idx + 1}`}
+                              </p>
+                              <span className="flex items-center gap-1 text-[10px] text-green dark:text-teal-400 font-bold shrink-0">
+                                <ZoomIn className="w-3 h-3" />
+                                <span>Perbesar</span>
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
                   {/* VISION & MISSION SECTION */}
                   <div className="p-5 rounded-2xl bg-gradient-to-tr from-gold/5 to-turquoise/5 dark:from-amber-500/5 dark:to-teal-500/5 border border-white/30 dark:border-slate-800/20">
@@ -2296,10 +3114,31 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       {subBranchesState.map((ran, i) => (
                         <div key={i} className="p-3 rounded-xl bg-white/40 dark:bg-slate-950/40 border border-slate-200/40 dark:border-slate-800/40 shadow-sm flex items-center gap-2.5">
-                          <span className="text-lg">🌸</span>
-                          <div>
-                            <p className="font-bold text-slate-800 dark:text-slate-200 text-xs">{ran.name}</p>
-                            <p className="text-[10px] text-slate-400 dark:text-slate-500">{ran.location}</p>
+                          {ran.image ? (
+                            <div
+                              onClick={() => {
+                                playSoftClick();
+                                setPreviewImage(ran.image);
+                                setPreviewImageTitle(ran.name);
+                                setPreviewImageSubtitle(ran.location || "Pimpinan Ranting 'Aisyiyah Klaten Utara");
+                                setPreviewImageDownloadName(`${(ran.name || 'PRA').replace(/\s+/g, '_')}.jpeg`);
+                              }}
+                              className="w-10 h-10 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 shrink-0 cursor-pointer hover:scale-105 transition-transform"
+                              title="Klik untuk memperbesar foto ranting"
+                            >
+                              <SmartImage
+                                src={ran.image}
+                                alt={ran.name}
+                                className="w-full h-full object-cover"
+                                style={{ objectPosition: `center ${ran.imagePosY ?? 50}%` }}
+                              />
+                            </div>
+                          ) : (
+                            <span className="text-lg">🌸</span>
+                          )}
+                          <div className="min-w-0">
+                            <p className="font-bold text-slate-800 dark:text-slate-200 text-xs truncate">{ran.name}</p>
+                            <p className="text-[10px] text-slate-400 dark:text-slate-500 truncate">{ran.location}</p>
                           </div>
                         </div>
                       ))}
@@ -2397,7 +3236,8 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
                     <button 
                       onClick={() => {
                         playSoftClick();
-                        setBoardForm([...boardMembersState]);
+                        setBoardForm(boardMembersState.map(m => ({ ...m })));
+                        setBoardImagesForm(parseMenuImages(boardImagesState));
                         setBoardIntroForm(boardIntro);
                         setBoardQuoteForm(boardQuote);
                         setBoardMenuTitleForm(boardMenuTitle);
@@ -2460,12 +3300,21 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
                     </div>
                   </div>
 
+                  {/* GALLERY / SK PENGURUS UPLOAD */}
+                  <div className="p-4 rounded-2xl bg-slate-100/60 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800/60">
+                    <ReorderableGalleryEditor
+                      title="DOKUMEN SK / GALERI FOTO KEPENGURUSAN (URL / GOOGLE DRIVE / UPLOAD & GESER ATAS/BAWAH)"
+                      items={boardImagesForm}
+                      onChange={setBoardImagesForm}
+                    />
+                  </div>
+
                   <div className="flex justify-between items-center pt-2 border-t border-slate-100 dark:border-slate-800/40">
-                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200">Daftar Struktur Pengurus:</span>
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200">Daftar Struktur Pengurus (Dapat Digeser Atas/Bawah):</span>
                     <button
                       type="button"
                       onClick={() => {
-                        setBoardForm([...boardForm, { name: '', role: '' }]);
+                        setBoardForm([...boardForm, { name: '', role: '', dept: '', period: '2022 - 2027', photo: '', photoPosY: 50 }]);
                       }}
                       className="px-3 py-1.5 rounded-xl bg-green/10 text-green dark:text-teal-400 font-bold text-xs hover:bg-green/20 flex items-center gap-1 cursor-pointer"
                     >
@@ -2476,8 +3325,63 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
 
                   <div className="space-y-3">
                     {boardForm.map((member, idx) => (
-                      <div key={idx} className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50 flex items-center gap-3">
-                        <div className="flex-1 grid grid-cols-2 gap-3 text-xs">
+                      <div
+                        key={idx}
+                        draggable
+                        onDragStart={() => setDraggedBoardIndex(idx)}
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={() => {
+                          if (draggedBoardIndex !== null && draggedBoardIndex !== idx) {
+                            setBoardForm(moveArrayItem(boardForm, draggedBoardIndex, idx));
+                          }
+                          setDraggedBoardIndex(null);
+                        }}
+                        onDragEnd={() => setDraggedBoardIndex(null)}
+                        className={`p-3.5 rounded-xl border bg-slate-50 dark:bg-slate-950/50 space-y-2.5 transition-all ${
+                          draggedBoardIndex === idx
+                            ? 'border-blue-500 opacity-70 scale-[0.99]'
+                            : 'border-slate-200 dark:border-slate-800'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                            <GripVertical className="w-3.5 h-3.5 cursor-grab text-slate-400" />
+                            <span>Pengurus #{idx + 1}</span>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => setBoardForm(moveArrayItem(boardForm, idx, idx - 1))}
+                              className="p-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer"
+                              title="Geser ke Atas"
+                            >
+                              <ArrowUp className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === boardForm.length - 1}
+                              onClick={() => setBoardForm(moveArrayItem(boardForm, idx, idx + 1))}
+                              className="p-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer"
+                              title="Geser ke Bawah"
+                            >
+                              <ArrowDown className="w-3.5 h-3.5" />
+                            </button>
+                            <button 
+                              type="button"
+                              onClick={() => {
+                                const updated = boardForm.filter((_, i) => i !== idx);
+                                setBoardForm(updated);
+                              }}
+                              className="p-1 text-red-500 hover:bg-red-500/10 rounded-lg cursor-pointer ml-1"
+                              title="Hapus Pengurus"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                           <div>
                             <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-1">NAMA PENGURUS</label>
                             <input 
@@ -2507,49 +3411,120 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
                             />
                           </div>
                         </div>
-                        <button 
-                          type="button"
-                          onClick={() => {
-                            const updated = boardForm.filter((_, i) => i !== idx);
+
+                        <ImageInputControl
+                          label="FOTO PENGURUS (URL / GOOGLE DRIVE / UPLOAD)"
+                          value={member.photo || ''}
+                          onChange={(val) => {
+                            const updated = [...boardForm];
+                            updated[idx] = { ...updated[idx], photo: val };
                             setBoardForm(updated);
                           }}
-                          className="p-2 text-red-500 hover:bg-red-500/10 rounded-xl"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                          posY={typeof member.photoPosY === 'number' ? member.photoPosY : 50}
+                          onPosYChange={(posY) => {
+                            const updated = [...boardForm];
+                            updated[idx] = { ...updated[idx], photoPosY: posY };
+                            setBoardForm(updated);
+                          }}
+                          compact
+                        />
                       </div>
                     ))}
                   </div>
                 </div>
               ) : (
-                /* GRID OF LEADERS */
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                  {boardMembersState.map((member, i) => {
-                    const norm = normalizeBoardMember(member) || {
-                      name: member.name || member.Nama || 'Pengurus PCA',
-                      role: member.role || member.Jabatan || 'Pengurus'
-                    };
-                    return (
-                      <div 
-                        key={i} 
-                        className="p-4 rounded-2xl bg-white/50 dark:bg-slate-950/50 border border-slate-200/40 dark:border-slate-800/40 shadow-sm flex flex-col items-center text-center group hover:scale-[1.02] transition-transform duration-300"
-                      >
-                        {/* AVATAR BOX (With generic placeholder fallback and premium style) */}
-                        <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-gold/40 mb-3 bg-slate-100 dark:bg-slate-800 flex-shrink-0 flex items-center justify-center">
-                          <HijabAvatar name={norm.name} />
+                <>
+                  {/* GRID OF LEADERS */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                    {boardMembersState.map((member, i) => {
+                      const norm = normalizeBoardMember(member) || {
+                        name: member.name || member.Nama || 'Pengurus PCA',
+                        role: member.role || member.Jabatan || 'Pengurus',
+                        photo: member.photo || '',
+                        photoPosY: typeof member.photoPosY === 'number' ? member.photoPosY : 50,
+                      };
+                      return (
+                        <div 
+                          key={i} 
+                          className="p-4 rounded-2xl bg-white/50 dark:bg-slate-950/50 border border-slate-200/40 dark:border-slate-800/40 shadow-sm flex flex-col items-center text-center group hover:scale-[1.02] transition-transform duration-300"
+                        >
+                          {/* AVATAR BOX (Real photo if provided, with HijabAvatar fallback) */}
+                          <div
+                            onClick={() => {
+                              if (norm.photo) {
+                                playSoftClick();
+                                setPreviewImage(norm.photo);
+                                setPreviewImageTitle(norm.name);
+                                setPreviewImageSubtitle(norm.role);
+                                setPreviewImageDownloadName(`${norm.name.replace(/\s+/g, '_')}.jpeg`);
+                              }
+                            }}
+                            className={`w-16 h-16 rounded-full overflow-hidden border-2 border-gold/40 mb-3 bg-slate-100 dark:bg-slate-800 flex-shrink-0 flex items-center justify-center ${norm.photo ? 'cursor-pointer hover:ring-2 hover:ring-gold/50 transition-all' : ''}`}
+                            title={norm.photo ? 'Klik untuk memperbesar foto' : undefined}
+                          >
+                            {norm.photo ? (
+                              <SmartImage
+                                src={norm.photo}
+                                alt={norm.name}
+                                className="w-full h-full object-cover"
+                                style={{ objectPosition: `center ${norm.photoPosY ?? 50}%` }}
+                                fallback={<HijabAvatar name={norm.name} />}
+                              />
+                            ) : (
+                              <HijabAvatar name={norm.name} />
+                            )}
+                          </div>
+                          <div>
+                            <p className="font-extrabold text-slate-800 dark:text-slate-100 text-xs">
+                              {norm.name}
+                            </p>
+                            <p className="text-[10px] text-green dark:text-teal-400 font-bold uppercase mt-1 tracking-wider">
+                              {norm.role}
+                            </p>
+                          </div>
                         </div>
-                        <div>
-                          <p className="font-extrabold text-slate-800 dark:text-slate-100 text-xs">
-                            {norm.name}
-                          </p>
-                          <p className="text-[10px] text-green dark:text-teal-400 font-bold uppercase mt-1 tracking-wider">
-                            {norm.role}
-                          </p>
+                      );
+                    })}
+                  </div>
+
+                  {/* BOARD GALLERY / SK DOCUMENTS */}
+                  {boardImagesState.length > 0 && (
+                    <div className="space-y-4 pt-2">
+                      {boardImagesState.map((imgItem, idx) => (
+                        <div key={idx} className="flex flex-col items-center justify-center">
+                          <div
+                            onClick={() => {
+                              playSoftClick();
+                              setPreviewImage(imgItem.url);
+                              setPreviewImageTitle(imgItem.caption || `Dokumen Kepengurusan #${idx + 1}`);
+                              setPreviewImageSubtitle("Pimpinan Cabang 'Aisyiyah Klaten Utara");
+                              setPreviewImageDownloadName(`Pengurus_PCA_${idx + 1}.jpeg`);
+                            }}
+                            className="group relative cursor-pointer overflow-hidden rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 shadow-md hover:shadow-xl transition-all duration-300 w-full max-w-md"
+                          >
+                            <div className="p-2.5 sm:p-4 flex justify-center items-center bg-slate-100/60 dark:bg-slate-950/60">
+                              <SmartImage
+                                src={imgItem.url}
+                                alt={imgItem.caption || `Dokumentasi Pengurus ${idx + 1}`}
+                                className="w-full h-auto max-h-[420px] object-contain rounded-xl shadow-sm group-hover:scale-[1.015] transition-all duration-300"
+                                style={{ objectPosition: `center ${imgItem.posY ?? 50}%` }}
+                              />
+                            </div>
+                            <div className="px-3.5 py-2.5 bg-white/95 dark:bg-slate-900/95 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                              <p className="font-bold text-slate-800 dark:text-slate-100 text-xs truncate">
+                                {imgItem.caption || `Dokumentasi Pengurus #${idx + 1}`}
+                              </p>
+                              <span className="flex items-center gap-1 text-[10px] text-green dark:text-teal-400 font-bold shrink-0">
+                                <ZoomIn className="w-3 h-3" />
+                                <span>Perbesar</span>
+                              </span>
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                      ))}
+                    </div>
+                  )}
+                </>
               )}
 
               <div className="text-center pt-3 text-[10px] font-semibold text-slate-400 dark:text-slate-500">
@@ -2563,7 +3538,7 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
       {/* 3. ADDRESS MODAL WITH STATIC MAP PREVIEW & SAFE COPYING */}
       {activeModal === 'address' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center px-8 py-4 bg-slate-950/40 dark:bg-slate-950/60 backdrop-blur-md animate-fade-in">
-          <div className="relative w-full max-w-2xl rounded-3xl bg-white/80 dark:bg-slate-900/85 border border-white/20 dark:border-slate-800/30 shadow-2xl p-6 md:p-8 animate-modal-enter text-slate-700 dark:text-slate-200">
+          <div className="relative w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-3xl bg-white/80 dark:bg-slate-900/85 border border-white/20 dark:border-slate-800/30 shadow-2xl p-6 md:p-8 animate-modal-enter text-slate-700 dark:text-slate-200">
             
             {/* CLOSE BUTTON */}
             <button 
@@ -2629,7 +3604,10 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
                     <button 
                       onClick={() => {
                         playSoftClick();
-                        setOfficeForm({ ...officeDetailsState });
+                        setOfficeForm({
+                          ...officeDetailsState,
+                          images: parseMenuImages(officeDetailsState.images),
+                        });
                         setAddressMenuTitleForm(addressMenuTitle);
                         setAddressMenuSubtitleForm(addressMenuSubtitle);
                         setIsEditingOffice(true);
@@ -2655,7 +3633,7 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
                       type="text" 
                       value={officeForm.name || ''}
                       onChange={(e) => setOfficeForm({...officeForm, name: e.target.value})}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-955 text-slate-800 dark:text-slate-100 font-bold"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-bold"
                     />
                   </div>
 
@@ -2665,18 +3643,18 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
                       value={officeForm.address || ''}
                       onChange={(e) => setOfficeForm({...officeForm, address: e.target.value})}
                       rows={3}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-955 text-slate-800 dark:text-slate-100 font-medium"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-medium"
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-[10px] font-bold text-slate-400 mb-1">LINK GOOGLE MAPS</label>
                       <input 
                         type="text" 
                         value={officeForm.googleMapsUrl || ''}
                         onChange={(e) => setOfficeForm({...officeForm, googleMapsUrl: e.target.value})}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-955 text-slate-800 dark:text-slate-100 font-mono text-[11px]"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-mono text-[11px]"
                       />
                     </div>
                     <div>
@@ -2685,9 +3663,17 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
                         type="text" 
                         value={officeForm.wazeUrl || ''}
                         onChange={(e) => setOfficeForm({...officeForm, wazeUrl: e.target.value})}
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-955 text-slate-800 dark:text-slate-100 font-mono text-[11px]"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-mono text-[11px]"
                       />
                     </div>
+                  </div>
+
+                  <div className="p-3.5 rounded-2xl bg-slate-100/60 dark:bg-slate-950/40 border border-slate-200/70 dark:border-slate-800/60">
+                    <ReorderableGalleryEditor
+                      title="FOTO GEDUNG / LOKASI KANTOR (URL / GOOGLE DRIVE / UPLOAD & GESER ATAS/BAWAH)"
+                      items={officeForm.images || []}
+                      onChange={(images) => setOfficeForm({...officeForm, images})}
+                    />
                   </div>
                 </div>
               ) : (
@@ -2725,6 +3711,44 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
                       )}
                     </button>
                   </div>
+
+                  {/* OFFICE IMAGES GALLERY */}
+                  {Array.isArray(officeDetailsState.images) && officeDetailsState.images.length > 0 && (
+                    <div className="space-y-3">
+                      {officeDetailsState.images.map((imgItem: MenuImageItem, idx: number) => (
+                        <div key={idx} className="flex flex-col items-center justify-center">
+                          <div
+                            onClick={() => {
+                              playSoftClick();
+                              setPreviewImage(imgItem.url);
+                              setPreviewImageTitle(imgItem.caption || officeDetailsState.name || "Foto Lokasi Kantor PCA Klaten Utara");
+                              setPreviewImageSubtitle(officeDetailsState.address || "Gedung Dakwah PCA Klaten Utara");
+                              setPreviewImageDownloadName(`Lokasi_Kantor_PCA_${idx + 1}.jpeg`);
+                            }}
+                            className="group relative cursor-pointer overflow-hidden rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 shadow-md hover:shadow-xl transition-all duration-300 w-full max-w-md"
+                          >
+                            <div className="p-2.5 sm:p-4 flex justify-center items-center bg-slate-100/60 dark:bg-slate-950/60">
+                              <SmartImage
+                                src={imgItem.url}
+                                alt={imgItem.caption || `Foto Lokasi ${idx + 1}`}
+                                className="w-full h-auto max-h-[380px] object-contain rounded-xl shadow-sm group-hover:scale-[1.015] transition-all duration-300"
+                                style={{ objectPosition: `center ${imgItem.posY ?? 50}%` }}
+                              />
+                            </div>
+                            <div className="px-3.5 py-2.5 bg-white/95 dark:bg-slate-900/95 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                              <p className="font-bold text-slate-800 dark:text-slate-100 text-xs truncate">
+                                {imgItem.caption || officeDetailsState.name}
+                              </p>
+                              <span className="flex items-center gap-1 text-[10px] text-green dark:text-teal-400 font-bold shrink-0">
+                                <ZoomIn className="w-3 h-3" />
+                                <span>Perbesar</span>
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
                   {/* REAL INTERACTIVE MAP CARD */}
                   <div className="relative h-56 rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950 shadow-md">
@@ -2909,7 +3933,7 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
       {/* 5. DEFAULT DYNAMIC LINK DETAIL MODAL */}
       {selectedLinkForModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center px-8 py-4 bg-slate-950/40 dark:bg-slate-950/60 backdrop-blur-md animate-fade-in">
-          <div className="relative w-full max-w-md rounded-3xl bg-white/90 dark:bg-slate-900/90 border border-white/20 dark:border-slate-800/30 shadow-2xl p-6 md:p-8 animate-modal-enter text-slate-700 dark:text-slate-200">
+          <div className="relative w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl bg-white/90 dark:bg-slate-900/90 border border-white/20 dark:border-slate-800/30 shadow-2xl p-6 md:p-8 animate-modal-enter text-slate-700 dark:text-slate-200">
             
             {/* CLOSE BUTTON */}
             <button 
@@ -3002,6 +4026,47 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
                 </div>
               )}
             </div>
+
+            {/* LINK IMAGES / POSTERS GALLERY */}
+            {(() => {
+              const linkImgs = parseMenuImages(selectedLinkForModal.images || selectedLinkForModal.image);
+              if (linkImgs.length === 0) return null;
+              return (
+                <div className="space-y-3 mb-5">
+                  {linkImgs.map((imgItem, idx) => (
+                    <div
+                      key={idx}
+                      onClick={() => {
+                        playSoftClick();
+                        setPreviewImage(imgItem.url);
+                        setPreviewImageTitle(imgItem.caption || selectedLinkForModal.title);
+                        setPreviewImageSubtitle(selectedLinkForModal.subtitle || "Lampiran Gambar Tautan Resmi PCA Klaten Utara");
+                        setPreviewImageDownloadName(`${selectedLinkForModal.id}_gambar_${idx + 1}.jpeg`);
+                      }}
+                      className="group cursor-pointer overflow-hidden rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-sm hover:shadow-lg transition-all"
+                    >
+                      <div className="p-2 flex justify-center items-center bg-slate-100/60 dark:bg-slate-950/60">
+                        <SmartImage
+                          src={imgItem.url}
+                          alt={imgItem.caption || selectedLinkForModal.title}
+                          className="w-full h-auto max-h-72 object-contain rounded-xl group-hover:scale-[1.015] transition-transform"
+                          style={{ objectPosition: `center ${imgItem.posY ?? 50}%` }}
+                        />
+                      </div>
+                      <div className="px-3 py-2 flex items-center justify-between gap-2 border-t border-slate-100 dark:border-slate-800 text-[11px]">
+                        <span className="font-semibold text-slate-700 dark:text-slate-200 truncate">
+                          {imgItem.caption || `Lampiran Gambar #${idx + 1}`}
+                        </span>
+                        <span className="flex items-center gap-1 text-green dark:text-teal-400 font-bold shrink-0">
+                          <ZoomIn className="w-3 h-3" />
+                          <span>Perbesar</span>
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
 
             {/* LIVE SPREADSHEET QR CODE DISPLAY CARD */}
             <div className="mb-6 text-center">
@@ -3302,6 +4367,14 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
                 />
               </div>
 
+              <div className="p-3.5 rounded-2xl bg-slate-100/60 dark:bg-slate-950/40 border border-slate-200/70 dark:border-slate-800/60">
+                <ReorderableGalleryEditor
+                  title="GAMBAR / POSTER MENU (URL / GOOGLE DRIVE / UPLOAD & GESER ATAS/BAWAH)"
+                  items={parseMenuImages(editingLink.images || editingLink.image)}
+                  onChange={(images) => setEditingLink({...editingLink, images})}
+                />
+              </div>
+
               <div className="flex gap-3 pt-2">
                 <button 
                   type="submit"
@@ -3347,7 +4420,7 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
 
               <div className="flex items-center gap-2 shrink-0">
                 <a 
-                  href={previewImage} 
+                  href={getPrimaryDisplayImageUrl(previewImage)} 
                   download={previewImageDownloadName || "SK_Pengesahan_Cabang_Klaten_Utara.jpeg"}
                   className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-colors"
                   title="Unduh Berkas Gambar Asli"
@@ -3357,7 +4430,7 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
                 </a>
 
                 <a 
-                  href={previewImage} 
+                  href={getPrimaryDisplayImageUrl(previewImage)} 
                   target="_blank" 
                   rel="noopener noreferrer"
                   className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-colors"
@@ -3379,16 +4452,17 @@ async function fetchDirectFromGoogleSheets(spreadsheetId: string): Promise<any> 
 
             {/* LIGHTBOX BODY (HIGH-RESOLUTION SCROLLABLE VIEW) */}
             <div className="flex-1 overflow-auto p-3 sm:p-6 bg-slate-100/70 dark:bg-slate-950/70 flex justify-center items-start">
-              <img 
+              <SmartImage 
                 src={previewImage} 
                 alt={previewImageTitle || "Dokumen SK Pengesahan"} 
                 className="max-w-full h-auto object-contain rounded-xl shadow-lg border border-slate-200/80 dark:border-slate-800"
+                loading="eager"
               />
             </div>
 
             {/* LIGHTBOX FOOTER */}
             <div className="px-5 py-2.5 bg-slate-50 dark:bg-slate-950/90 border-t border-slate-200/80 dark:border-slate-800 text-center text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between">
-              <span>Arsip Resmi Dokumen Pendirian &bull; Pimpinan Cabang 'Aisyiyah Klaten Utara</span>
+              <span>Arsip Resmi Dokumen &bull; Pimpinan Cabang 'Aisyiyah Klaten Utara</span>
               <button 
                 onClick={() => { playSoftClick(); setPreviewImage(null); }}
                 className="text-green dark:text-teal-400 font-bold hover:underline cursor-pointer"
